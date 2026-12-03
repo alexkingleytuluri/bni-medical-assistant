@@ -1,0 +1,12 @@
+streamlit
+langchain
+langchain-core
+langchain-groq
+langgraph
+chromadb
+pydantic
+python-dotenv
+groq
+gspread
+google-auth
+qrcode[pil]

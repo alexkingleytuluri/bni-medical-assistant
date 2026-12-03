@@ -1,0 +1,525 @@
+{
+  "_comment": "Config-driven Medical Practice Assistant. Swap practice_id to switch clinic. demo_whatsapp_number is your teammate's test number — never use roster_phone for test messages.",
+  "_demo_whatsapp_number": "+919000000000",
+  "active_practice_id": "sakthi_diabetology",
+
+  "practices": {
+    "sakthi_diabetology": {
+      "practice_id": "sakthi_diabetology",
+      "doctor_name": "Dr. Sakthi Narasimha G",
+      "hospital": "Sri Sakthi Hospital",
+      "specialty": "General Physician & Diabetologist",
+      "category": "Diabetology",
+      "roster_phone": "+919603111157",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Sri Sakthi Hospital, Rajahmundry",
+      "hours": {
+        "mon_fri": "9:00 AM - 1:00 PM, 5:00 PM - 9:00 PM",
+        "saturday": "9:00 AM - 1:00 PM",
+        "sunday": "Closed (emergency only)"
+      },
+      "avg_consult_minutes": 12,
+      "slot_capacity_per_hour": 5,
+      "services": [
+        {"name": "Diabetes OPD Consultation", "price_range": "Rs 300 - 500", "duration_min": 12},
+        {"name": "HbA1c Test Review", "price_range": "Rs 200 - 400", "duration_min": 8},
+        {"name": "Insulin Titration", "price_range": "Rs 400 - 600", "duration_min": 15},
+        {"name": "Annual Diabetic Checkup Package", "price_range": "Rs 2,500 - 3,500", "duration_min": 30}
+      ],
+      "prep_rules": [
+        "Bring your glucose diary for the last 7 days",
+        "Carry all current medicines in their original strips",
+        "For HbA1c: no fasting needed",
+        "For fasting blood sugar: 10-hour overnight fast, water only"
+      ],
+      "red_flag_symptoms": [
+        "blood sugar above 400",
+        "severe dizziness or fainting",
+        "diabetic foot wound",
+        "breathlessness with chest pain"
+      ],
+      "follow_up_days": 30,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. K Indrajit",
+          "to_hospital": "Akira Eye Hospital",
+          "to_category": "Eye Care",
+          "trigger": "diabetic patient",
+          "soft_phrase": "As a general preventive reminder, annual eye screenings are recommended for diabetic care. If you don't already have an eye specialist, fellow BNI Believers member Akira Eye Hospital (Dr. K Indrajit) offers priority scheduling."
+        },
+        {
+          "to_doctor": "Dr. Ravi Sankar Yalamarty",
+          "to_hospital": "Ravichaitanya Kidney & Children's Hospital",
+          "to_category": "Kidney",
+          "trigger": "long-standing diabetes (5+ years)",
+          "soft_phrase": "For patients with long-standing diabetes, an annual kidney function check is recommended. Fellow BNI Believers member Ravichaitanya Kidney Hospital (Dr. Ravi Sankar) offers priority scheduling."
+        },
+        {
+          "to_doctor": "Dr. Kolluru Lakshman",
+          "to_hospital": "Pulse Hospital",
+          "to_category": "Cardiology",
+          "trigger": "diabetic with high BP",
+          "soft_phrase": "Diabetes combined with blood pressure increases heart risk. A cardiac screening may be useful. Fellow BNI Believers member Pulse Hospital (Dr. Kolluru Lakshman) offers priority scheduling."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Friday 9 AM-1 PM and 5 PM-9 PM. Saturday morning only. Sunday closed.",
+        "Insurance: We accept cashless for Star Health, ICICI Lombard, and New India Assurance.",
+        "First consultation Rs 300. Follow-up within 15 days Rs 200.",
+        "HbA1c test available in-house, report in 2 hours.",
+        "Online booking confirms immediately. Bring your booking SMS."
+      ]
+    },
+
+    "akira_eye": {
+      "practice_id": "akira_eye",
+      "doctor_name": "Dr. K Indrajit",
+      "hospital": "Akira Eye Hospital",
+      "specialty": "Phaco and Refractive Surgeon",
+      "category": "Eye Care",
+      "roster_phone": "+919849395005",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Akira Eye Hospital, Rajahmundry",
+      "hours": {
+        "mon_sat": "10:00 AM - 2:00 PM, 4:00 PM - 7:00 PM",
+        "sunday": "Closed"
+      },
+      "avg_consult_minutes": 15,
+      "slot_capacity_per_hour": 4,
+      "services": [
+        {"name": "Routine Eye Checkup", "price_range": "Rs 200 - 400", "duration_min": 15},
+        {"name": "Cataract Consultation", "price_range": "Rs 500 - 800", "duration_min": 25},
+        {"name": "Retina Screening (Diabetic)", "price_range": "Rs 600 - 900", "duration_min": 20},
+        {"name": "LASIK Evaluation", "price_range": "Rs 1,000 - 1,500", "duration_min": 30}
+      ],
+      "prep_rules": [
+        "Bring your current glasses and prescription",
+        "For dilation: bring a driver — you cannot drive for 4 hours after",
+        "Remove contact lenses 24 hours before visit",
+        "Carry old eye reports if any",
+        "No fasting is required for any eye checkup or retina screening",
+        "Bring your current glasses or contact lenses",
+        "Bring someone to drive you home if pupils will be dilated"
+      ],
+      "red_flag_symptoms": [
+        "sudden vision loss",
+        "eye injury or chemical splash",
+        "severe eye pain with headache",
+        "flashes of light with floaters"
+      ],
+      "follow_up_days": 90,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. Sakthi Narasimha G",
+          "to_hospital": "Sri Sakthi Hospital",
+          "to_category": "Diabetology",
+          "trigger": "retinal changes suggesting diabetes",
+          "soft_phrase": "Retinal changes can sometimes indicate undiagnosed diabetes. A blood sugar check may be useful. Fellow BNI Believers member Sri Sakthi Hospital (Dr. Sakthi Narasimha) offers priority scheduling."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Saturday 10 AM-2 PM and 4 PM-7 PM. Sunday closed.",
+        "Cataract surgery packages from Rs 15,000 per eye. Cashless for Star Health.",
+        "Retina screening for diabetics recommended annually.",
+        "Bring a driver if dilation is planned — no driving for 4 hours after."
+      ]
+    },
+
+    "pulse_cardiology": {
+      "practice_id": "pulse_cardiology",
+      "doctor_name": "Dr. Kolluru Lakshman",
+      "hospital": "Pulse Hospital",
+      "specialty": "Cardiologist",
+      "category": "Cardiology",
+      "roster_phone": "+918500514031",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Pulse Hospital, Rajahmundry",
+      "hours": {
+        "mon_sat": "10:00 AM - 4:00 PM",
+        "sunday": "Emergency only"
+      },
+      "avg_consult_minutes": 18,
+      "slot_capacity_per_hour": 3,
+      "services": [
+        {"name": "Cardiac OPD Consultation", "price_range": "Rs 500 - 800", "duration_min": 18},
+        {"name": "ECG + Review", "price_range": "Rs 300 - 500", "duration_min": 10},
+        {"name": "Echocardiography", "price_range": "Rs 1,500 - 2,500", "duration_min": 30},
+        {"name": "TMT (Stress Test)", "price_range": "Rs 1,200 - 1,800", "duration_min": 45}
+      ],
+      "prep_rules": [
+        "Carry all previous ECGs and echo reports",
+        "Continue BP medicines unless doctor advises otherwise",
+        "For TMT: wear comfortable shoes, no heavy meal 2 hours before",
+        "Bring list of current medications"
+      ],
+      "red_flag_symptoms": [
+        "crushing chest pain radiating to arm",
+        "severe breathlessness at rest",
+        "fainting with chest discomfort",
+        "irregular heartbeat with dizziness"
+      ],
+      "follow_up_days": 30,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. Chandra Mouli",
+          "to_hospital": "RACC ICU Hospital",
+          "to_category": "ICU",
+          "trigger": "cardiac emergency",
+          "soft_phrase": "For cardiac emergencies, fellow BNI Believers member RACC ICU Hospital (Dr. Chandra Mouli) provides 24x7 critical care."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Saturday 10 AM-4 PM. Sunday emergency only.",
+        "Cashless for all major insurers including Star Health and ICICI Lombard.",
+        "ECG report in 15 minutes. Echo report same day.",
+        "Carry all previous cardiac reports for meaningful comparison."
+      ]
+    },
+
+    "racc_icu": {
+      "practice_id": "racc_icu",
+      "doctor_name": "Dr. Chandra Mouli",
+      "hospital": "RACC ICU Hospital",
+      "specialty": "Emergency & Critical Care",
+      "category": "ICU",
+      "roster_phone": "+919591654666",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "RACC ICU Hospital, Rajahmundry",
+      "hours": {
+        "all_days": "24x7 Emergency"
+      },
+      "avg_consult_minutes": 20,
+      "slot_capacity_per_hour": 6,
+      "services": [
+        {"name": "Emergency Consultation", "price_range": "Rs 500 - 1,000", "duration_min": 20},
+        {"name": "ICU Admission (per day)", "price_range": "Rs 8,000 - 15,000", "duration_min": 0},
+        {"name": "Critical Care Follow-up", "price_range": "Rs 400 - 600", "duration_min": 15},
+        {"name": "Ventilator Support", "price_range": "Rs 12,000 - 20,000/day", "duration_min": 0}
+      ],
+      "prep_rules": [
+        "For emergencies: come immediately, no appointment needed",
+        "Carry patient's medical history and current medications",
+        "Bring insurance card if cashless",
+        "One attendant allowed per ICU patient"
+      ],
+      "red_flag_symptoms": [
+        "cardiac arrest",
+        "stroke symptoms (FAST: face drooping, arm weakness, speech difficulty)",
+        "severe trauma or accident",
+        "poisoning or overdose"
+      ],
+      "follow_up_days": 15,
+      "cross_referrals": [],
+      "faq_docs": [
+        "Open 24x7 for emergencies. No appointment needed for emergency.",
+        "ICU beds: 12 ventilator + 8 high-dependency units.",
+        "Cashless for all major insurers. Emergency cashless activation in 30 minutes.",
+        "One attendant per patient. Visiting hours 5 PM - 7 PM."
+      ]
+    },
+
+    "ravichaitanya_kidney": {
+      "practice_id": "ravichaitanya_kidney",
+      "doctor_name": "Dr. Ravi Sankar Yalamarty",
+      "hospital": "Ravichaitanya Kidney & Children's Hospital",
+      "specialty": "Kidney Diseases",
+      "category": "Kidney",
+      "roster_phone": "+919393105281",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Ravichaitanya Kidney & Children's Hospital, Rajahmundry",
+      "hours": {
+        "mon_sat": "9:00 AM - 1:00 PM, 4:00 PM - 8:00 PM",
+        "sunday": "Closed"
+      },
+      "avg_consult_minutes": 15,
+      "slot_capacity_per_hour": 4,
+      "services": [
+        {"name": "Nephrology Consultation", "price_range": "Rs 500 - 800", "duration_min": 15},
+        {"name": "Pediatric Kidney Consultation", "price_range": "Rs 400 - 700", "duration_min": 20},
+        {"name": "Dialysis Session", "price_range": "Rs 1,500 - 2,500", "duration_min": 240},
+        {"name": "Kidney Function Test Package", "price_range": "Rs 800 - 1,200", "duration_min": 10}
+      ],
+      "prep_rules": [
+        "Carry previous creatinine and GFR reports",
+        "For dialysis: light meal 2 hours before, bring a companion",
+        "Continue BP medicines unless advised otherwise",
+        "Bring list of all current medications"
+      ],
+      "red_flag_symptoms": [
+        "no urine output for 12+ hours",
+        "severe swelling of face and legs",
+        "blood in urine",
+        "difficulty breathing with swelling"
+      ],
+      "follow_up_days": 30,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. Kolluru Lakshman",
+          "to_hospital": "Pulse Hospital",
+          "to_category": "Cardiology",
+          "trigger": "CKD patient",
+          "soft_phrase": "Kidney patients have higher cardiac risk. A cardiac screening may be useful. Fellow BNI Believers member Pulse Hospital (Dr. Kolluru Lakshman) offers priority scheduling."
+        },
+        {
+          "to_doctor": "Dr. Chandra Mouli",
+          "to_hospital": "RACC ICU Hospital",
+          "to_category": "ICU",
+          "trigger": "renal emergency",
+          "soft_phrase": "For renal emergencies, fellow BNI Believers member RACC ICU Hospital (Dr. Chandra Mouli) provides 24x7 critical care."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Saturday 9 AM-1 PM and 4 PM-8 PM. Sunday closed.",
+        "Dialysis: 6 stations, morning and afternoon sessions.",
+        "Pediatric kidney clinic on Tuesdays and Thursdays.",
+        "Cashless for Star Health and New India Assurance."
+      ]
+    },
+
+    "aayuv_neuro": {
+      "practice_id": "aayuv_neuro",
+      "doctor_name": "Dr. Surya Prakash Koyyalamudi",
+      "hospital": "Aayuv Neuro and Multispeciality Hospital",
+      "specialty": "Neuro, Brain and Spine Surgeon",
+      "category": "Neuro",
+      "roster_phone": "+919492772367",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Aayuv Neuro and Multispeciality Hospital, Rajahmundry",
+      "hours": {
+        "mon_sat": "10:00 AM - 3:00 PM",
+        "sunday": "Closed"
+      },
+      "avg_consult_minutes": 20,
+      "slot_capacity_per_hour": 3,
+      "services": [
+        {"name": "Neuro OPD Consultation", "price_range": "Rs 600 - 1,000", "duration_min": 20},
+        {"name": "Spine Consultation", "price_range": "Rs 700 - 1,200", "duration_min": 25},
+        {"name": "EEG + Review", "price_range": "Rs 800 - 1,200", "duration_min": 30},
+        {"name": "Brain MRI Review", "price_range": "Rs 500 - 800", "duration_min": 15}
+      ],
+      "prep_rules": [
+        "Carry all previous MRI/CT films and reports",
+        "Bring seizure diary if applicable",
+        "Continue anti-epileptic medicines — do NOT skip",
+        "Bring a companion if you've had recent seizures"
+      ],
+      "red_flag_symptoms": [
+        "sudden weakness on one side of body",
+        "slurred speech with facial drooping",
+        "severe headache like never before",
+        "seizure lasting more than 5 minutes"
+      ],
+      "follow_up_days": 30,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. Chandra Mouli",
+          "to_hospital": "RACC ICU Hospital",
+          "to_category": "ICU",
+          "trigger": "stroke emergency",
+          "soft_phrase": "For stroke and neuro emergencies, fellow BNI Believers member RACC ICU Hospital (Dr. Chandra Mouli) provides 24x7 critical care."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Saturday 10 AM-3 PM. Sunday closed.",
+        "Spine clinic on Wednesdays and Fridays.",
+        "EEG available in-house, report in 4 hours.",
+        "Carry all old MRI/CT films — comparisons matter in neurology."
+      ]
+    },
+
+    "triodent_dental": {
+      "practice_id": "triodent_dental",
+      "doctor_name": "Dr. Jaya Bharathi Ayyala",
+      "hospital": "Triodent Dental Clinic",
+      "specialty": "Dental Health Care",
+      "category": "Dental",
+      "roster_phone": "+919390858152",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Triodent Dental Clinic, Rajahmundry",
+      "hours": {
+        "mon_sat": "9:00 AM - 1:00 PM, 4:00 PM - 9:00 PM",
+        "sunday": "10:00 AM - 12:00 PM (emergency only)"
+      },
+      "avg_consult_minutes": 20,
+      "slot_capacity_per_hour": 3,
+      "services": [
+        {"name": "Dental Consultation", "price_range": "Rs 200 - 400", "duration_min": 15},
+        {"name": "Scaling & Cleaning", "price_range": "Rs 800 - 1,500", "duration_min": 45},
+        {"name": "Root Canal", "price_range": "Rs 3,500 - 5,500", "duration_min": 90},
+        {"name": "Dental Implant", "price_range": "Rs 15,000 - 25,000", "duration_min": 120}
+      ],
+      "prep_rules": [
+        "Brush before appointment",
+        "For procedures: eat a light meal before (you may not eat for 2 hours after)",
+        "Carry old dental X-rays if any",
+        "For implants: medical history and blood sugar report needed"
+      ],
+      "red_flag_symptoms": [
+        "severe facial swelling with fever",
+        "uncontrolled bleeding after extraction",
+        "trauma to teeth or jaw",
+        "severe pain not relieved by painkillers"
+      ],
+      "follow_up_days": 180,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. Sakthi Narasimha G",
+          "to_hospital": "Sri Sakthi Hospital",
+          "to_category": "Diabetology",
+          "trigger": "severe gum disease",
+          "soft_phrase": "Severe gum infections can sometimes indicate undiagnosed diabetes. A blood sugar check may be useful. Fellow BNI Believers member Sri Sakthi Hospital (Dr. Sakthi Narasimha) offers priority scheduling."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Saturday 9 AM-1 PM and 4 PM-9 PM. Sunday emergency 10 AM-12 PM.",
+        "Root canal: single-sitting available for select cases.",
+        "Dental implants: Osstem and Straumann systems available.",
+        "Scaling recommended every 6 months."
+      ]
+    },
+
+    "sree_prudhvi_rheum": {
+      "practice_id": "sree_prudhvi_rheum",
+      "doctor_name": "Dr. Prudhvi Krishna Manyam",
+      "hospital": "Sree Prudhvi Rheumatology Centre",
+      "specialty": "Clinical Immunologist & Rheumatologist",
+      "category": "Rheumatology",
+      "roster_phone": "+919573474747",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Sree Prudhvi Rheumatology Centre, Rajahmundry",
+      "hours": {
+        "mon_fri": "10:00 AM - 2:00 PM",
+        "sat_sun": "Closed"
+      },
+      "avg_consult_minutes": 25,
+      "slot_capacity_per_hour": 2,
+      "services": [
+        {"name": "Rheumatology Consultation", "price_range": "Rs 800 - 1,200", "duration_min": 25},
+        {"name": "Arthritis Review", "price_range": "Rs 500 - 800", "duration_min": 15},
+        {"name": "Autoimmune Panel Review", "price_range": "Rs 600 - 900", "duration_min": 20},
+        {"name": "Biologic Therapy Review", "price_range": "Rs 1,000 - 1,500", "duration_min": 30}
+      ],
+      "prep_rules": [
+        "Carry all previous blood reports (ANA, RF, CRP, ESR)",
+        "Bring X-rays of affected joints",
+        "Continue DMARDs — do NOT skip",
+        "Bring list of all current medications including biologics"
+      ],
+      "red_flag_symptoms": [
+        "sudden severe joint pain with fever",
+        "difficulty breathing with rash",
+        "severe eye pain with autoimmune history",
+        "sudden weakness with high fever"
+      ],
+      "follow_up_days": 30,
+      "cross_referrals": [
+        {
+          "to_doctor": "OPEN CATEGORY — Physiotherapy (not yet filled)",
+          "to_hospital": "BNI Believers — Open Category",
+          "to_category": "Physiotherapy",
+          "trigger": "joint pain patient",
+          "soft_phrase": "Joint pain patients often benefit from physiotherapy alongside medical treatment. BNI Believers is currently recruiting a physiotherapist — your visit helps build the case for filling this category."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Friday 10 AM-2 PM. Weekend closed.",
+        "Specialised in rheumatoid arthritis, lupus, ankylosing spondylitis.",
+        "Biologic therapy available. Prior auth for insurance.",
+        "Carry all previous blood reports — rheumatology is comparison-driven."
+      ]
+    },
+
+    "spark_gynec": {
+      "practice_id": "spark_gynec",
+      "doctor_name": "Dr. B. Spandana",
+      "hospital": "Spark Hospitals",
+      "specialty": "Gynecologist",
+      "category": "Gynecology",
+      "roster_phone": "+919284205054",
+      "demo_whatsapp_number": "+919000000000",
+      "address": "Spark Hospitals, Rajahmundry",
+      "hours": {
+        "mon_sat": "10:00 AM - 2:00 PM, 5:00 PM - 8:00 PM",
+        "sunday": "Closed"
+      },
+      "avg_consult_minutes": 15,
+      "slot_capacity_per_hour": 4,
+      "services": [
+        {"name": "Gynec Consultation", "price_range": "Rs 400 - 700", "duration_min": 15},
+        {"name": "Antenatal Checkup", "price_range": "Rs 500 - 800", "duration_min": 20},
+        {"name": "Ultrasound (OB/GYN)", "price_range": "Rs 600 - 1,000", "duration_min": 20},
+        {"name": "PCOD Workup", "price_range": "Rs 1,500 - 2,500", "duration_min": 30}
+      ],
+      "prep_rules": [
+        "For ultrasound: full bladder required",
+        "Carry previous pregnancy reports if applicable",
+        "Note your last menstrual period date",
+        "Bring list of current medications"
+      ],
+      "red_flag_symptoms": [
+        "severe bleeding during pregnancy",
+        "severe abdominal pain with fever",
+        "high BP with headache in pregnancy",
+        "decreased fetal movement"
+      ],
+      "follow_up_days": 30,
+      "cross_referrals": [
+        {
+          "to_doctor": "Dr. Sakthi Narasimha G",
+          "to_hospital": "Sri Sakthi Hospital",
+          "to_category": "Diabetology",
+          "trigger": "pregnant patient",
+          "soft_phrase": "Gestational diabetes screening is recommended during pregnancy. Fellow BNI Believers member Sri Sakthi Hospital (Dr. Sakthi Narasimha) offers priority scheduling for antenatal patients."
+        },
+        {
+          "to_doctor": "Dr. Jaya Bharathi Ayyala",
+          "to_hospital": "Triodent Dental Clinic",
+          "to_category": "Dental",
+          "trigger": "pregnant patient",
+          "soft_phrase": "Pregnancy can affect gum health (pregnancy gingivitis). A dental checkup may be useful. Fellow BNI Believers member Triodent Dental Clinic (Dr. Jaya Bharathi) offers priority scheduling."
+        }
+      ],
+      "faq_docs": [
+        "Timings: Monday to Saturday 10 AM-2 PM and 5 PM-8 PM. Sunday closed.",
+        "Antenatal packages from Rs 8,000 for full pregnancy.",
+        "Ultrasound available in-house including 4D.",
+        "Cashless for Star Health maternity cover."
+      ]
+    }
+  },
+
+  "guardrail_rules": [
+    "Never diagnose. If patient describes symptoms, acknowledge and offer to book a consultation.",
+    "Never recommend specific medicines or dosages.",
+    "Never interpret lab reports or scan results. Route to the doctor instead.",
+    "Never share patient information without authentication.",
+    "Always escalate red-flag symptoms to the doctor immediately.",
+    "Cross-referrals are triggered only AFTER a booking is confirmed, framed as preventive wellness information, never as mandatory or commissioned."
+  ],
+
+  "language_settings": {
+    "primary": "en",
+    "secondary": "te",
+    "tenglish": true,
+    "voice_model": "whisper-large-v3-turbo",
+    "reply_in_patient_language": true
+  },
+
+  "token_budget": {
+    "max_history_turns": 6,
+    "routing_model": "openai/gpt-oss-20b",
+    "reply_model": "openai/gpt-oss-120b",
+    "vision_model": "qwen/qwen3.8-27b",
+    "max_retries": 3,
+    "fallback_chain": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+    "tpm_target": 6000,
+    "notes": "Only inject active clinic config slice. Trim history to last 6 turns. Use 20b for routing (fast), 120b for replies (better), try/except fallback. Verify vision_model with client.models.list() on Groq."
+  },
+
+  "bni_referral_tracking": {
+    "tyfcb_sheet_tab": "BNI TYFCB Ready",
+    "match_against": "bni_roster.json",
+    "fields_to_log": ["patient_name", "referrer_name", "referrer_matched", "practice_id", "service", "estimated_revenue", "booking_date", "status"],
+    "auto_fill_message": "TYFCB slip ready: [referrer] referred [patient] for [service] at [clinic]. Estimated value: Rs [amount]."
+  }
+}
