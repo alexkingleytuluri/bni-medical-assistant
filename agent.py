@@ -12,6 +12,7 @@ import logging
 from typing import Optional
 from typing_extensions import TypedDict, Annotated
 from pathlib import Path
+from datetime import datetime
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -71,7 +72,6 @@ def get_practice(practice_id: str) -> dict:
     practices = cfg["practices"]
     if practice_id in practices:
         return practices[practice_id]
-    # Fallback if an LLM passes a hospital name instead of exact practice_id
     pid_lower = practice_id.lower().replace("_", " ")
     for key, val in practices.items():
         if pid_lower in val.get("hospital", "").lower() or key.split("_")[0] in pid_lower:
@@ -83,18 +83,17 @@ def list_practices() -> list:
     return list(cfg["practices"].keys())
 
 # ============================================================================
-# IN-MEMORY BOOKINGS FALLBACK
+# IN-MEMORY BOOKINGS & TRIAGE FALLBACK
 # ============================================================================
 
 _DEMO_BOOKINGS = []
+_DEMO_TRIAGE_BRIEFS = []
 
 def _add_demo_booking(record: dict):
     _DEMO_BOOKINGS.append(record)
     log.info(f"Demo booking added: {record.get('patient_name')} -> {record.get('practice_id')}")
 
 def _count_demo_bookings_today(practice_id: str) -> int:
-    """Count today's bookings for a practice from the in-memory list."""
-    from datetime import datetime
     today = datetime.now().strftime("%Y-%m-%d")
     return sum(
         1 for b in _DEMO_BOOKINGS
@@ -102,12 +101,25 @@ def _count_demo_bookings_today(practice_id: str) -> int:
         and b.get("timestamp", "").startswith(today)
     )
 
+def get_demo_bookings() -> list:
+    return _DEMO_BOOKINGS.copy()
+
+def clear_demo_bookings():
+    global _DEMO_BOOKINGS
+    _DEMO_BOOKINGS = []
+
+def get_triage_briefs() -> list:
+    return _DEMO_TRIAGE_BRIEFS.copy()
+
+def clear_triage_briefs():
+    global _DEMO_TRIAGE_BRIEFS
+    _DEMO_TRIAGE_BRIEFS = []
+
 # ============================================================================
 # DUAL-MODEL LLM SETUP
 # ============================================================================
 
 def get_llm(role: str = "reply") -> ChatGroq:
-    """Return the right model for the role: 'route', 'reply', or 'vision'."""
     cfg = load_config()
     tb = cfg["token_budget"]
 
@@ -125,7 +137,6 @@ def get_llm(role: str = "reply") -> ChatGroq:
     )
 
 def invoke_with_fallback(prompt_messages: list, role: str = "reply") -> str:
-    """Try primary model; on rate-limit/error, fall back to secondary."""
     cfg = load_config()
     fallback_chain = cfg["token_budget"]["fallback_chain"]
 
@@ -148,7 +159,6 @@ _chroma_client = chromadb.Client()
 _faq_collections = {}
 
 def get_faq_collection(practice_id: str):
-    """Get or create a ChromaDB collection for a practice, loaded with its FAQ docs."""
     if practice_id not in _faq_collections:
         practice = get_practice(practice_id)
         coll = _chroma_client.get_or_create_collection(name=f"faq_{practice_id}")
@@ -168,17 +178,22 @@ def get_faq_collection(practice_id: str):
 class Intent(BaseModel):
     """Patient message intent classification."""
     intent: LiteralType["info", "booking", "triage", "follow_up", "other"] = Field(
-        description="info=asking about timings/prices/FAQs; booking=book/reschedule/cancel; "
-                    "triage=describing symptoms or seeking diagnosis; follow_up=asking about previous visit; other=greetings/irrelevant"
+        description=(
+            "info=asking about timings/prices/FAQs; "
+            "booking=booking, rescheduling, canceling, changing phone number, or replying with a name/phone/date/time during booking; "
+            "triage=describing symptoms or seeking medical advice; "
+            "follow_up=asking if an appointment was booked or checking status; "
+            "other=pure greetings like 'hi' or unrelated chatter"
+        )
     )
 
 class Booking(BaseModel):
     """A medical appointment booking."""
-    patient_name: str = Field(description="Patient's first name")
+    patient_name: str = Field(description="Patient's full or first name")
     patient_phone: str = Field(description="Patient's phone number, 10 digits")
     service: str = Field(description="Service requested, e.g. 'Diabetes OPD Consultation'")
-    preferred_date: str = Field(description="Date as the patient said it, e.g. 'tomorrow', '24 Dec'")
-    preferred_time: str = Field(description="Time preference, e.g. 'morning', '10 AM'")
+    preferred_date: str = Field(description="Date as the patient said it, e.g. 'tomorrow', '2026-12-05'")
+    preferred_time: str = Field(description="Time preference, e.g. 'morning', '10:00 AM'")
     urgency: LiteralType["routine", "priority"] = Field(description="routine or priority")
 
 class TriageBrief(BaseModel):
@@ -195,7 +210,6 @@ _sheet_client = None
 _bookings_ws = None
 
 def get_sheet():
-    """Connect to Google Sheets via service account, Streamlit secrets, or Colab."""
     global _sheet_client, _bookings_ws
     if not GSPREAD_AVAILABLE:
         return None
@@ -217,16 +231,6 @@ def get_sheet():
                     log.info("Sheets connected via credentials.json")
                 except Exception as e:
                     log.warning(f"credentials.json found but failed: {e}")
-        if _sheet_client is None:
-            try:
-                from google.colab import auth
-                auth.authenticate_user()
-                from google.auth import default
-                creds, _ = default()
-                _sheet_client = gspread.authorize(creds)
-                log.info("Sheets connected via Colab auth")
-            except Exception:
-                pass
     if _sheet_client is None:
         return None
     if _bookings_ws is None:
@@ -278,7 +282,7 @@ def check_queue(practice_id: str) -> str:
     if booked_now == 0:
         booked_now = 3
     wait = booked_now * avg_min
-    return f"About {booked_now} patients booked in the current slot. Estimated wait: ~{wait} minutes. Arriving 20 min late may save your time."
+    return f"About {booked_now} patients booked in the current slot. Estimated wait: ~{wait} minutes."
 
 @tool
 def book_slot(practice_id: str, patient_name: str, patient_phone: str,
@@ -286,10 +290,14 @@ def book_slot(practice_id: str, patient_name: str, patient_phone: str,
               referrer: str = "") -> str:
     """Book an appointment at the clinic. Use only when you have patient name, phone, service, and date."""
     practice = get_practice(practice_id)
+    clean_phone = re.sub(r"\D", "", patient_phone)[-10:]
+    if len(clean_phone) != 10:
+        return "Could not book: please provide a valid 10-digit mobile number."
+
     try:
         b = Booking(
             patient_name=patient_name,
-            patient_phone=patient_phone,
+            patient_phone=clean_phone,
             service=service,
             preferred_date=preferred_date,
             preferred_time=preferred_time,
@@ -298,13 +306,12 @@ def book_slot(practice_id: str, patient_name: str, patient_phone: str,
     except Exception as e:
         return f"Could not book: {e}. Please ask the patient to correct the details."
 
-    est_revenue = ""
+    est_revenue = practice["services"][0]["price_range"] if practice.get("services") else "Rs 300 - 500"
     for s in practice.get("services", []):
         if service.lower() in s["name"].lower():
             est_revenue = s["price_range"]
             break
 
-    from datetime import datetime
     record = {
         "timestamp": datetime.now().isoformat(timespec="minutes"),
         "practice_id": practice_id,
@@ -335,32 +342,27 @@ def book_slot(practice_id: str, patient_name: str, patient_phone: str,
             log.warning(f"Sheet write failed (in-memory still saved): {e}")
 
     return (
-        f"Booked: {b.service} for {b.patient_name} with {practice['doctor_name']} "
-        f"at {practice['hospital']} on {b.preferred_date} ({b.preferred_time}). "
-        f"Urgency: {b.urgency}. Estimated cost: {est_revenue}. "
+        f"Booked: {b.service} for {b.patient_name} ({b.patient_phone}) with {practice['doctor_name']} "
+        f"at {practice['hospital']} on {b.preferred_date} at {b.preferred_time}. "
+        f"Estimated cost: {est_revenue}. "
         f"Prep: {'; '.join(practice.get('prep_rules', [])[:2])}."
     )
 
 @tool
-def modify_booking(practice_id: str, patient_phone: str, action: str) -> str:
-    """Reschedule or cancel a booking using the patient's phone number."""
-    found = False
-    for b in _DEMO_BOOKINGS:
-        if b.get("patient_phone") == patient_phone and b.get("practice_id") == practice_id:
+def modify_booking(practice_id: str, patient_phone: str, action: str, new_phone: str = "") -> str:
+    """Reschedule, cancel, or update mobile number for a booking using the existing patient_phone."""
+    old_clean = re.sub(r"\D", "", patient_phone)[-10:]
+    new_clean = re.sub(r"\D", "", new_phone)[-10:] if new_phone else ""
+
+    for b in reversed(_DEMO_BOOKINGS):
+        if b.get("patient_phone") == old_clean and b.get("practice_id") == practice_id:
+            if action.lower() in ("update_phone", "change_number", "update") and len(new_clean) == 10:
+                b["patient_phone"] = new_clean
+                return f"Updated mobile number for {b.get('patient_name')}'s booking from {old_clean} to {new_clean}."
             b["status"] = action.upper()
-            found = True
-    if found:
-        return f"Your booking has been marked for {action}. The clinic will call you to confirm the new slot."
-    ws = get_sheet()
-    if ws:
-        try:
-            cell = ws.find(patient_phone)
-            if cell:
-                ws.update_cell(cell.row, 10, action.upper())
-                return f"Your booking has been marked for {action}. The clinic will call you to confirm."
-        except Exception:
-            pass
-    return "No booking found with that phone number. Please check and try again, or call the clinic."
+            return f"Booking for {b.get('patient_name')} ({old_clean}) has been marked as {action.upper()}."
+
+    return f"No booking found with phone number {old_clean}. Please verify the existing 10-digit number."
 
 @tool
 def escalate_to_doctor(practice_id: str, patient_name: str, brief: str) -> str:
@@ -380,7 +382,6 @@ def check_red_flags(practice_id: str, symptoms: str) -> str:
     red_flags = practice.get("red_flag_symptoms", [])
     symptoms_lower = symptoms.lower()
 
-    # Do not trigger emergency on routine blood sugar readings <= 300
     sugar_match = re.search(r"blood sugar[^\d]*(\d+)", symptoms_lower)
     if sugar_match and int(sugar_match.group(1)) <= 300:
         return "routine"
@@ -413,23 +414,36 @@ class MedicalState(TypedDict):
 # ---- Supervisor router ----
 
 def classify_intent(state: MedicalState) -> dict:
-    """Use the fast small model to classify intent."""
+    """Use the fast small model to classify intent and reset per-turn cards."""
     practice = get_practice(state["practice_id"])
     practice_brief = f"You are the assistant for {practice['hospital']} ({practice['doctor_name']}, {practice['specialty']})."
     classifier = get_llm("route").with_structured_output(Intent)
     recent = state["messages"][-6:] if state.get("messages") else []
+
+    reset_fields = {
+        "booking_confirmed": False,
+        "cross_referral": None,
+        "doctor_brief": None,
+        "tyfcb": None,
+        "tyfcb_referrer": None,
+    }
+
     try:
-        msgs = [("system", f"{practice_brief} Classify the patient's latest message.")]
+        msgs = [(
+            "system",
+            f"{practice_brief} Classify the patient's latest message. "
+            f"Note: If the user sends a phone number, date, time, name, or asks to change/update a mobile number, classify as 'booking'."
+        )]
         for m in recent:
             if isinstance(m, HumanMessage):
                 msgs.append(("human", m.content))
             elif isinstance(m, AIMessage):
                 msgs.append(("ai", m.content))
         result = classifier.invoke(msgs)
-        return {"intent": result.intent}
+        return {"intent": result.intent, **reset_fields}
     except Exception as e:
         log.warning(f"Intent classification failed, defaulting to 'other': {e}")
-        return {"intent": "other"}
+        return {"intent": "other", **reset_fields}
 
 # ---- Node 1: info_rag_node ----
 
@@ -480,29 +494,53 @@ RULES:
 # ---- Node 2: booking_node ----
 
 def booking_node(state: MedicalState) -> dict:
-    """Handle booking, rescheduling, cancellation via tools. Multi-turn aware."""
+    """Handle booking, rescheduling, phone updates, and cancellation via tools. Multi-turn aware."""
     practice = get_practice(state["practice_id"])
     tools = [book_slot, get_estimate, check_queue, modify_booking]
     default_service = practice["services"][0]["name"] if practice.get("services") else "OPD Consultation"
-    SYSTEM = f"""You handle bookings for {practice['hospital']} ({practice['doctor_name']}).
+    today_str = datetime.now().strftime("%Y-%m-%d")
+
+    existing_bookings = [
+        {
+            "patient_name": b["patient_name"],
+            "patient_phone": b["patient_phone"],
+            "service": b["service"],
+            "date": b["date"],
+            "time": b["time"],
+            "status": b["status"],
+        }
+        for b in _DEMO_BOOKINGS
+        if b.get("practice_id") == state["practice_id"]
+    ]
+
+    SYSTEM = f"""You handle appointments for {practice['hospital']} ({practice['doctor_name']}).
+Today's date: {today_str}
 Practice ID: {state['practice_id']} (ALWAYS pass this exact string as practice_id in every tool call)
 Available services: {', '.join(s['name'] + ' (' + s['price_range'] + ')' for s in practice.get('services', []))}
 Hours: {json.dumps(practice['hours'])}
+Current confirmed bookings in system: {json.dumps(existing_bookings)}
 
 RULES:
-- As soon as you have patient name, 10-digit phone, and date, call book_slot IMMEDIATELY in the same turn. Do NOT ask for confirmation before calling book_slot.
+- Pay close attention to BOTH user and assistant messages in the conversation history so you know which appointments are already booked.
+- As soon as you have patient name, 10-digit phone, and date for a new booking, call book_slot IMMEDIATELY in the same turn.
 - If the patient does not specify a service name, use "{default_service}".
 - If time is not specified, use "morning".
-- Use get_estimate for price questions and check_queue for wait-time questions.
+- If the user wants to change/update a mobile number on an existing booking, ask for the old and new 10-digit numbers (if not already given) and call modify_booking with action="update_phone" and new_phone="<new_10_digits>".
 - In your reply after book_slot succeeds, include the word "Booked" along with name, phone, service, date, time, and prep rules.
-- Never diagnose. Under 80 words, friendly.
-- Remember details from earlier turns in the conversation.
+- Never diagnose. Under 80 words, clear and friendly.
 """
     agent = create_agent(model=get_llm("reply"), tools=tools, system_prompt=SYSTEM)
-    recent = state["messages"][-6:] if state.get("messages") else []
-    agent_messages = [{"role": "user", "content": m.content} for m in recent if isinstance(m, HumanMessage)]
+    recent = state["messages"][-10:] if state.get("messages") else []
+    agent_messages = []
+    for m in recent:
+        if isinstance(m, HumanMessage):
+            agent_messages.append({"role": "user", "content": m.content})
+        elif isinstance(m, AIMessage):
+            agent_messages.append({"role": "assistant", "content": m.content})
+
     if not agent_messages:
         agent_messages = [{"role": "user", "content": "Hello"}]
+
     result = agent.invoke({"messages": agent_messages})
     reply = result["messages"][-1].content
 
@@ -579,7 +617,7 @@ Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}
             if any(w in msg_lower for w in trigger_words) or "joint" in msg_lower:
                 reply += f"\n\n💡 {rf['soft_phrase']}"
                 break
-    from datetime import datetime
+
     _DEMO_TRIAGE_BRIEFS.append({
         "timestamp": datetime.now().strftime("%H:%M"),
         "practice_id": state["practice_id"],
@@ -588,7 +626,7 @@ Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}
         "brief": doctor_brief,
         "urgency": "emergency" if is_red_flag else "routine",
         "acknowledged": False,
-    })  
+    })
 
     return {"reply": reply, "doctor_brief": doctor_brief}
 
@@ -606,11 +644,13 @@ def other_node(state: MedicalState) -> dict:
 # ---- BNI TYFCB tracker ----
 
 def track_bni_referral(state: MedicalState) -> dict:
-    """Scan conversation for explicit BNI member referrals, attach to booking."""
+    """Scan latest turn for explicit BNI member referrals and attach to a newly confirmed booking."""
+    if not state.get("booking_confirmed"):
+        return {"tyfcb": None, "tyfcb_referrer": None}
+
     roster = load_roster()
     members = roster.get("members", [])
-    recent = state["messages"][-6:] if state.get("messages") else []
-
+    recent = state["messages"][-4:] if state.get("messages") else []
     human_text = " ".join(m.content for m in recent if isinstance(m, HumanMessage)).lower()
 
     matched = None
@@ -728,7 +768,6 @@ def run_agent(practice_id: str, message: str, thread_id: str = "default",
 # ============================================================================
 
 def _transcribe_audio(audio_bytes: bytes) -> Optional[str]:
-    """Transcribe a voice note using Groq's whisper model."""
     try:
         from groq import Groq
         import io
@@ -743,7 +782,6 @@ def _transcribe_audio(audio_bytes: bytes) -> Optional[str]:
         return None
 
 def _read_photo(photo_bytes: bytes) -> Optional[str]:
-    """Read a prescription photo using Groq's multimodal model."""
     import base64
     try:
         b64 = base64.b64encode(photo_bytes).decode()
@@ -764,7 +802,7 @@ def _read_photo(photo_bytes: bytes) -> Optional[str]:
         ])
         return f"[Attached prescription/report photo — extracted text: {response.content}]"
     except Exception as e:
-        log.warning(f"Photo reading failed (vision model may need verification): {e}")
+        log.warning(f"Photo reading failed: {e}")
         return None
 
 # ============================================================================
@@ -772,7 +810,6 @@ def _read_photo(photo_bytes: bytes) -> Optional[str]:
 # ============================================================================
 
 def run_demo(practice_id: str = "sakthi_diabetology") -> str:
-    """Auto-play a 45-second demo scenario for a prospective buyer."""
     msgs = [
         "Hi, I'm Ravi. I want to book a diabetes checkup for tomorrow morning.",
         "How much is the HbA1c test?",
@@ -793,7 +830,6 @@ def run_demo(practice_id: str = "sakthi_diabetology") -> str:
     return "\n".join(output)
 
 def run_single(practice_id: str, message: str, expected_substring: str = None) -> dict:
-    """Run one test message and optionally check for an expected substring."""
     result = run_agent(practice_id, message, thread_id=f"test_{hash(message)}")
     passed = True
     if expected_substring:
@@ -801,32 +837,3 @@ def run_single(practice_id: str, message: str, expected_substring: str = None) -
     result["passed"] = passed
     result["expected"] = expected_substring
     return result
-
-def get_demo_bookings() -> list:
-    """Return the in-memory bookings list (for the Doctor Dashboard)."""
-    return _DEMO_BOOKINGS.copy()
-
-def clear_demo_bookings():
-    """Clear the in-memory bookings (for demo reset)."""
-    global _DEMO_BOOKINGS
-    _DEMO_BOOKINGS = []
-
-_DEMO_TRIAGE_BRIEFS = []
-
-def get_triage_briefs() -> list:
-    """Return recorded pre-consultation triage briefs for the Doctor Dashboard."""
-    return _DEMO_TRIAGE_BRIEFS.copy()
-
-def clear_triage_briefs():
-    global _DEMO_TRIAGE_BRIEFS
-    _DEMO_TRIAGE_BRIEFS = []
-
-if __name__ == "__main__":
-    print("Available practices:")
-    for pid in list_practices():
-        p = get_practice(pid)
-        print(f"  {pid}: {p['doctor_name']} — {p['hospital']} ({p['specialty']})")
-    print("\n--- Quick test (Diabetology) ---")
-    r = run_agent("sakthi_diabetology", "Hi, I'm Ravi. What are your timings tomorrow?", "test1")
-    print(f"Reply: {r['reply']}")
-    print(f"Intent: {r['intent']}")

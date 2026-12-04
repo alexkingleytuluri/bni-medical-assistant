@@ -1,14 +1,15 @@
 """
 app.py — Streamlit 3-Tab Application for the Config-Driven Medical Practice Assistant.
 
-Tab 1: Patient Mobile Assistant (Welcome cards, Service Menu, Telugu/Scenario pills, Mic + Photo, Booking Lookup)
-Tab 2: Doctor Command Center (Live Triage Inbox, Interactive OPD Queue, CSV Export, Formatted Clinic Profile)
-Tab 3: BNI Referral Network (Chapter Peer Directory, 1-Click WhatsApp Intro, Copyable TYFCB Slip Generator)
+Tab 1: Patient Mobile Assistant (Welcome cards, Service Menu, Instant Quick-Action Pills, Mic + Photo, Booking Lookup)
+Tab 2: Doctor Command Center (Live Triage Inbox, Interactive OPD Queue, Patient-Specific WhatsApp & Google Review Links)
+Tab 3: BNI Referral Network (Chapter Peer Directory with Real Member Numbers, Copyable TYFCB Slip Generator)
 """
 
 import os
 import re
 import csv
+import urllib.parse
 import streamlit as st
 from datetime import datetime
 import qrcode
@@ -19,6 +20,50 @@ from agent import (
     get_triage_briefs, clear_triage_briefs, modify_booking,
     list_practices, get_practice, load_roster
 )
+
+# ============================================================================
+# HELPER: FORMAT INDIAN PHONE NUMBERS FOR WHATSAPP (wa.me)
+# ============================================================================
+
+def format_wa_phone(raw_phone: str, fallback: str = "919000000000") -> str:
+    """Normalize a phone string into E.164 digits without '+' (e.g., 918885939377)."""
+    digits = re.sub(r"\D", "", str(raw_phone or ""))
+    if len(digits) == 10:
+        return f"91{digits}"
+    if len(digits) == 12 and digits.startswith("91"):
+        return digits
+    if len(digits) > 10:
+        return digits
+    fb_digits = re.sub(r"\D", "", str(fallback or "919000000000"))
+    return f"91{fb_digits}" if len(fb_digits) == 10 else fb_digits
+
+def build_wa_url(raw_phone: str, message: str, fallback: str = "919000000000") -> str:
+    phone_digits = format_wa_phone(raw_phone, fallback=fallback)
+    encoded_msg = urllib.parse.quote(message)
+    return f"https://wa.me/{phone_digits}?text={encoded_msg}"
+
+def trigger_chat_turn(prompt_text: str, audio_bytes: bytes = None, photo_bytes: bytes = None):
+    """Append user turn, invoke agent immediately, and store assistant response."""
+    practice = get_practice(st.session_state.active_practice)
+    display_msg = prompt_text or ("🎤 (Voice note sent)" if audio_bytes else "📷 (Prescription photo uploaded)")
+    st.session_state.chat_history.append({"role": "user", "content": display_msg})
+
+    with st.spinner(f"🏥 {practice['hospital']} Assistant is replying..."):
+        result = run_agent(
+            practice_id=st.session_state.active_practice,
+            message=prompt_text or "(voice/photo input)",
+            thread_id=st.session_state.thread_id,
+            audio_bytes=audio_bytes,
+            photo_bytes=photo_bytes,
+        )
+
+    st.session_state.chat_history.append({
+        "role": "assistant",
+        "content": result["reply"],
+        "cross_referral": result.get("cross_referral"),
+        "tyfcb": result.get("tyfcb"),
+        "doctor_brief": result.get("doctor_brief"),
+    })
 
 # ============================================================================
 # PAGE CONFIG & CUSTOM STYLING
@@ -33,7 +78,6 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-    /* Top Clinic Hero Banner */
     .hero-banner {
         background: linear-gradient(135deg, #0B5D51 0%, #0E7C6B 60%, #149682 100%);
         color: white;
@@ -67,8 +111,6 @@ st.markdown("""
         font-size: 12px;
         font-weight: 600;
     }
-
-    /* Welcome & Service Cards */
     .welcome-box {
         background: #f4fbf9;
         border: 1px solid #cce8e2;
@@ -90,8 +132,6 @@ st.markdown("""
         font-weight: 700;
         font-size: 14px;
     }
-
-    /* Chat Output Cards */
     .booking-card {
         background: #f0f7f6;
         border-left: 4px solid #0E7C6B;
@@ -128,8 +168,6 @@ st.markdown("""
         border-radius: 8px;
         margin: 8px 0;
     }
-
-    /* Dashboard Metrics */
     .metric-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -298,7 +336,7 @@ with tab1:
         </div>
         """, unsafe_allow_html=True)
 
-        st.markdown("**Popular Services & Ballpark Fees (Click to Book):**")
+        st.markdown("**Popular Services & Ballpark Fees (Click to Book Immediately):**")
         services = practice.get("services", [])
         if services:
             svc_cols = st.columns(min(len(services), 4))
@@ -311,7 +349,7 @@ with tab1:
                     </div>
                     """, unsafe_allow_html=True)
                     if st.button(f"Book {svc['name'][:18]}", key=f"svc_btn_{idx}", use_container_width=True):
-                        st.session_state.pending_input = f"I want to book {svc['name']} for tomorrow morning"
+                        trigger_chat_turn(f"I want to book {svc['name']} for tomorrow morning")
                         st.rerun()
 
     # Render Chat History
@@ -330,11 +368,11 @@ with tab1:
 
     st.divider()
 
-    # Scenario & Language Quick-Reply Pills
-    st.markdown("**Quick Actions & Demo Scenarios:**")
+    # Instant One-Click Scenario & Language Quick-Action Pills
+    st.markdown("**Quick Actions & Demo Scenarios (1-Click Run):**")
     p_cols = st.columns(5)
     pills = [
-        ("📅 Book Slot", "Book appointment"),
+        ("📅 Book Slot", "I want to book an appointment"),
         ("💰 Fees & Timings", "What are your consultation fees and clinic timings?"),
         ("🇮🇳 తెలుగులో అడగండి", "రేపు డాక్టర్ గారి అపాయింట్‌మెంట్ టైమింగ్స్ ఏమిటి?"),
         ("🤝 BNI Referral Test", "Dr. Indrajit sent me. I'm Ravi, phone 9876543210, book checkup tomorrow 10 AM"),
@@ -342,7 +380,7 @@ with tab1:
     ]
     for idx, (label, prompt_text) in enumerate(pills):
         if p_cols[idx].button(label, key=f"pill_{idx}", use_container_width=True):
-            st.session_state.pending_input = prompt_text
+            trigger_chat_turn(prompt_text)
             st.rerun()
 
     # Input Bar + Voice Mic + Prescription Photo Drawer
@@ -350,7 +388,6 @@ with tab1:
     with in_col:
         user_input = st.text_input(
             "Message",
-            value=st.session_state.pop("pending_input", ""),
             key=f"chat_in_{len(st.session_state.chat_history)}",
             placeholder="Type in English or Telugu (e.g., 'I'm Ravi, 9876543210, book tomorrow 10 AM')...",
             label_visibility="collapsed",
@@ -397,25 +434,7 @@ with tab1:
         if not user_input and not audio_bytes and not photo_bytes:
             st.warning("Type a message, record a voice note, or attach a prescription photo.")
         else:
-            display_msg = user_input or ("🎤 (Voice note sent)" if audio_bytes else "📷 (Prescription photo uploaded)")
-            st.session_state.chat_history.append({"role": "user", "content": display_msg})
-
-            with st.spinner(f"🏥 {practice['hospital']} Assistant is replying..."):
-                result = run_agent(
-                    practice_id=st.session_state.active_practice,
-                    message=user_input or "(voice/photo input)",
-                    thread_id=st.session_state.thread_id,
-                    audio_bytes=audio_bytes,
-                    photo_bytes=photo_bytes,
-                )
-
-            st.session_state.chat_history.append({
-                "role": "assistant",
-                "content": result["reply"],
-                "cross_referral": result.get("cross_referral"),
-                "tyfcb": result.get("tyfcb"),
-                "doctor_brief": result.get("doctor_brief"),
-            })
+            trigger_chat_turn(user_input, audio_bytes=audio_bytes, photo_bytes=photo_bytes)
             st.rerun()
 
 # ============================================================================
@@ -490,38 +509,51 @@ with tab2:
         if not clinic_bookings:
             st.info("No OPD bookings yet today. Book a slot in the **Patient Assistant** tab to watch it appear here live.")
 
+        review_link = practice.get("google_review_url", "https://g.page/r/your-clinic/review")
+
         for i, b in enumerate(clinic_bookings):
             b_key = f"{st.session_state.active_practice}_{i}"
             current_status = st.session_state.booking_statuses.get(b_key, b.get("status", "CONFIRMED"))
             urgency_icon = "🔴" if b.get("urgency") == "priority" else "🟢"
             ref_tag = f" • 🤝 Referred by <strong>{b['referrer']}</strong>" if b.get("referrer") else ""
+            patient_phone = b.get("patient_phone", "")
+            formatted_patient_num = f"+{format_wa_phone(patient_phone)}"
 
             st.markdown(f"""
             <div class="booking-card">
                 <strong>{urgency_icon} {b.get('patient_name', '')}</strong> — {b.get('service', '')}
                 <span style="float:right; font-weight:700; color:#0E7C6B;">[{current_status}]</span><br>
-                📞 {b.get('patient_phone', '')} | 📅 {b.get('date', '')} ({b.get('time', '')}) | 💰 {b.get('estimated_revenue', 'N/A')}{ref_tag}
+                📞 {formatted_patient_num} | 📅 {b.get('date', '')} ({b.get('time', '')}) | 💰 {b.get('estimated_revenue', 'N/A')}{ref_tag}
             </div>
             """, unsafe_allow_html=True)
 
-            wa_number = practice.get("demo_whatsapp_number", "+919000000000").replace("+", "").replace(" ", "")
-            wa_text = f"Hi {b.get('patient_name', '')}, your appointment with {practice['doctor_name']} is confirmed for {b.get('date', '')} {b.get('time', '')}. Please arrive 10 min early. - {practice['hospital']}"
-            wa_url = f"https://wa.me/{wa_number}?text={wa_text.replace(' ', '%20').replace(',', '%2C')}"
+            # 1) Direct WhatsApp Appointment Confirmation to the PATIENT'S actual number
+            confirm_text = (
+                f"Hi {b.get('patient_name', '')}, your appointment with {practice['doctor_name']} "
+                f"is confirmed for {b.get('date', '')} at {b.get('time', '')}. "
+                f"Please arrive 10 min early. - {practice['hospital']}"
+            )
+            confirm_wa_url = build_wa_url(patient_phone, confirm_text)
+
+            # 2) Direct WhatsApp Google Review Request to the PATIENT'S actual number
+            review_text = (
+                f"Hi {b.get('patient_name', '')}, thank you for visiting {practice['hospital']} today! "
+                f"If you had a great experience with {practice['doctor_name']}, please share a quick 5-star review on Google: {review_link}"
+            )
+            review_wa_url = build_wa_url(patient_phone, review_text)
 
             act1, act2, act3, act4 = st.columns(4)
             with act1:
-                st.link_button("📱 WhatsApp", wa_url, use_container_width=True)
+                st.link_button(f"📱 WhatsApp", confirm_wa_url, help=f"Send confirmation via WhatsApp to {formatted_patient_num}", use_container_width=True)
             with act2:
                 if st.button("✔ Check-In", key=f"ci_{b_key}", use_container_width=True):
                     st.session_state.booking_statuses[b_key] = "CHECKED-IN"
                     st.rerun()
             with act3:
-                if st.button("⭐ 5★ Review", key=f"rev_ok_{b_key}", use_container_width=True):
-                    st.session_state.booking_statuses[b_key] = "COMPLETED"
-                    st.toast(f"Sent Google Review link to {b.get('patient_name')}!")
+                st.link_button("⭐ 5★ Review (WA)", review_wa_url, help=f"Send Google Review link via WhatsApp to {formatted_patient_num}", use_container_width=True)
             with act4:
                 if st.button("⚠ 1-3★ Alert", key=f"rev_bad_{b_key}", use_container_width=True):
-                    st.warning("Private owner callback alert triggered!")
+                    st.warning(f"Private callback alert logged for {b.get('patient_name')} ({formatted_patient_num}).")
 
     with r_col:
         st.markdown("#### 🤝 BNI TYFCB Auto-Tracker")
@@ -548,7 +580,7 @@ with tab2:
 
     st.divider()
 
-    # Formatted Clinic Configuration Cards (Replaces raw JSON)
+    # Formatted Clinic Configuration Cards
     st.markdown("#### 🏥 Clinic Configuration & Clinical Guardrails")
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -606,20 +638,26 @@ with tab3:
             m_name = m.get("name", "BNI Member")
             m_biz = m.get("business", m.get("hospital", "Clinic"))
             m_spec = m.get("specialty", m.get("category", "Healthcare"))
-            wa_demo = practice.get("demo_whatsapp_number", "+919000000000").replace("+", "").replace(" ", "")
-            intro_msg = f"Hi {m_name}, {practice['doctor_name']} from {practice['hospital']} here. Referring a patient to {m_biz} via BNI Believers!"
-            intro_url = f"https://wa.me/{wa_demo}?text={intro_msg.replace(' ', '%20').replace(',', '%2C')}"
+            # Read the member's actual phone number from bni_roster.json
+            raw_member_phone = m.get("phone") or m.get("mobile") or m.get("contact") or practice.get("roster_phone", "")
+            formatted_member_num = f"+{format_wa_phone(raw_member_phone)}"
+
+            intro_msg = (
+                f"Hi {m_name}, {practice['doctor_name']} from {practice['hospital']} here. "
+                f"Referring a patient to {m_biz} via BNI Believers!"
+            )
+            intro_url = build_wa_url(raw_member_phone, intro_msg, fallback=practice.get("roster_phone", "919000000000"))
 
             mc1, mc2 = st.columns([3, 1])
             with mc1:
                 st.markdown(f"""
                 <div class="service-card">
                     <strong>{m_name}</strong> — <span class="service-price">{m_spec}</span><br>
-                    <small>{m_biz}</small>
+                    <small>{m_biz} • 📞 {formatted_member_num}</small>
                 </div>
                 """, unsafe_allow_html=True)
             with mc2:
-                st.link_button("📲 Refer Peer", intro_url, use_container_width=True)
+                st.link_button("📲 Refer Peer", intro_url, help=f"Open WhatsApp chat with {m_name} ({formatted_member_num})", use_container_width=True)
 
     with slip_col:
         st.markdown("#### 📝 BNI Connect TYFCB Slip Generator")
@@ -640,7 +678,7 @@ with tab3:
                 )
             st.code("\n".join(slip_lines), language="text")
         else:
-            st.info("No referrals logged in this session yet. Run the **🤝 BNI Referral Test** pill in Tab 1 to generate a live TYFCB slip!")
+            st.info("No referrals logged in this session yet. Click the **🤝 BNI Referral Test** pill in Tab 1 to generate a live TYFCB slip!")
 
 # ============================================================================
 # FOOTER
