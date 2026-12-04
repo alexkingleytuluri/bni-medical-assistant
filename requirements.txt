@@ -10,3 +10,4 @@ groq
 gspread
 google-auth
 qrcode[pil]
+python-telegram-bot

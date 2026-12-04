@@ -635,8 +635,11 @@ RULES:
 - If the patient does not specify a service name, use "{default_service}".
 - If time is not specified, use "morning".
 - If the user wants to change/update a mobile number on an existing booking, ask for the old and new 10-digit numbers (if not already given) and call modify_booking with action="update_phone" and new_phone="<new_10_digits>".
-- When book_slot succeeds, your reply MUST directly confirm that specific booking starting with "Booked (OPD-...):" followed by patient name, phone, service, date, time, and prep rules — do NOT repeat general fee schedules.
+- When book_slot succeeds, start your reply with "Booked (OPD-...):" followed by patient name, phone, service, date, time, and prep rules — do NOT repeat general fee schedules.
+- Language matching: If the patient is conversing in Telugu or Tenglish (e.g., "Na peru", "Repu", "udhayam", or Telugu script), write the confirmation details in polite Telugu right after "Booked (OPD-...):".
 - Never diagnose. Under 80 words, clear and friendly.
+- If a user selects or starts speaking in one language, continue in the same language to make them feel comfortable, either the language can be Telugu or English or Tenglish.
+- If a user speaks anyother language than Telugu or English or Tenglish, say them "Sorry, I didn't catch that. Could you please say that in English or Telugu?"
 """
     agent = create_agent(model=get_llm("reply"), tools=tools, system_prompt=SYSTEM)
     recent = state["messages"][-10:] if state.get("messages") else []
@@ -761,6 +764,26 @@ Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}
 
 def other_node(state: MedicalState) -> dict:
     practice = get_practice(state["practice_id"])
+    recent = state["messages"][-4:] if state.get("messages") else []
+    last_msg = ""
+    for m in reversed(recent):
+        if isinstance(m, HumanMessage):
+            last_msg = m.content.strip().lower()
+            break
+
+    if "telugu" in last_msg or "తెలుగు" in last_msg:
+        return {
+            "reply": (
+                f"నమస్కారం! నేను {practice['hospital']} ({practice['doctor_name']}) అసిస్టెంట్‌ని. "
+                f"అపాయింట్‌మెంట్ బుకింగ్, ఫీజులు లేదా సమయాల గురించి తెలుగులో అడగండి!"
+            )
+        }
+
+    if last_msg in {"ok", "okay", "thanks", "thank you", "tq", "k", "సరే", "ధన్యవాదాలు"}:
+        return {
+            "reply": f"You're welcome! Please let me know if you need anything else before your visit to {practice['hospital']}."
+        }
+
     reply = (
         f"Hello! I'm the assistant for {practice['hospital']} ({practice['doctor_name']}, {practice['specialty']}). "
         f"I can help with: appointments, prices, clinic timings, or describe your symptoms for the doctor. "
