@@ -734,7 +734,8 @@ with tab3:
     )
     healthcare_members = [
         m for m in members
-        if any(
+        if "hospitality" not in f"{m.get('business', '')} {m.get('category', '')}".lower()
+        and any(
             k in f"{m.get('name', '')} {m.get('business', '')} {m.get('specialty', '')} {m.get('category', '')}".lower()
             for k in health_keywords
         )
