@@ -783,7 +783,11 @@ with tab3:
         with h_c2:
             healthcare_only = st.toggle("Healthcare Only", value=True)
 
-        filtered_members = healthcare_members if healthcare_only else members
+        base_members = healthcare_members if healthcare_only else members
+        filtered_members = [
+            m for m in base_members
+            if practice["doctor_name"].lower() not in m.get("name", "").lower()
+        ]
 
         for idx, m in enumerate(filtered_members):
             m_name = m.get("name", "BNI Member")
@@ -819,11 +823,14 @@ with tab3:
             for r in all_referrals
         )
         pitch_script = (
-            f"\"Good morning BNI Believers! I am {practice['doctor_name']} from {practice['hospital']}. "
-            f"This week our AI Practice Assistant handled {max(1, len(clinic_bookings))} patient bookings "
-            f"and logged {len(all_referrals)} chapter referrals worth ₹{max(total_ref_val, est_total):,}. "
-            f"A great referral for me this week is any patient needing {practice['specialty']} care — "
-            f"and we actively cross-refer preventive cases to {cross_targets}. Givers Gain!\""
+            f"\"Good morning BNI Believers!\n"
+            f"I am {practice['doctor_name']} from {practice['hospital']}.\n\n"
+            f"This week our AI Practice Assistant handled {max(1, len(clinic_bookings))} patient bookings\n"
+            f"and logged {len(all_referrals)} chapter referrals worth ₹{max(total_ref_val, est_total):,}.\n\n"
+            f"A great referral for me this week is any patient needing\n"
+            f"{practice['specialty']} care — and we actively cross-refer\n"
+            f"preventive cases to {cross_targets}.\n\n"
+            f"Givers Gain!\""
         )
         st.code(pitch_script, language="text")
 

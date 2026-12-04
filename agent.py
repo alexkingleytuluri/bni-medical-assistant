@@ -629,11 +629,13 @@ Current confirmed bookings in system: {json.dumps(existing_bookings)}
 
 RULES:
 - Pay close attention to BOTH user and assistant messages in the conversation history so you know which appointments are already booked.
+- Telugu time words are TIMES, never patient names: "udayam" = morning (AM), "madhyahnam" = afternoon (PM), "sayantram" = evening (PM, e.g., "sayantram 6" = "6:00 PM"), "ratri" = night (PM). Never use a time word as patient_name.
+- Do NOT call book_slot until you have a real person's name, a 10-digit phone number, and a date. If the person's name is still missing, ask for their name.
 - As soon as you have patient name, 10-digit phone, and date for a new booking, call book_slot IMMEDIATELY in the same turn.
 - If the patient does not specify a service name, use "{default_service}".
 - If time is not specified, use "morning".
 - If the user wants to change/update a mobile number on an existing booking, ask for the old and new 10-digit numbers (if not already given) and call modify_booking with action="update_phone" and new_phone="<new_10_digits>".
-- In your reply after book_slot succeeds, include the word "Booked" along with token ID, name, phone, service, date, time, and prep rules.
+- When book_slot succeeds, your reply MUST directly confirm that specific booking starting with "Booked (OPD-...):" followed by patient name, phone, service, date, time, and prep rules — do NOT repeat general fee schedules.
 - Never diagnose. Under 80 words, clear and friendly.
 """
     agent = create_agent(model=get_llm("reply"), tools=tools, system_prompt=SYSTEM)
@@ -693,6 +695,7 @@ def triage_intake_node(state: MedicalState) -> dict:
     is_red_flag = red_flag_result.startswith("RED_FLAG")
 
     extractor = get_llm("reply").with_structured_output(TriageBrief)
+    brief_urgency = "routine"
     try:
         brief = extractor.invoke([
             ("system", f"""You are a medical intake assistant for {practice['hospital']}.
@@ -700,6 +703,7 @@ Extract a 3-bullet pre-consultation brief from the patient's message.
 Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}"""),
             ("human", last_user_msg),
         ])
+        brief_urgency = brief.urgency
         doctor_brief = (
             f"1. Symptom & Duration: {brief.symptom_and_duration}\n"
             f"2. Triggers & History: {brief.triggers_and_history}\n"
@@ -711,11 +715,13 @@ Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}
     if state.get("patient_alerts"):
         doctor_brief = f"⚠️ CRITICAL PATIENT ALERT: {state['patient_alerts']}\n{doctor_brief}"
 
-    if is_red_flag:
+    is_emergency = is_red_flag or (brief_urgency == "emergency")
+
+    if is_emergency:
         reply = (
-            f"I've flagged your symptoms as urgent. {practice['doctor_name']} will review immediately. "
+            f"🚨 I've flagged your symptoms as urgent. {practice['doctor_name']} will review immediately. "
             f"{'; '.join(practice.get('prep_rules', [])[:1])}. "
-            f"If this is an emergency, please go to the nearest emergency room."
+            f"If this is a medical emergency, please go to the nearest emergency room right away."
         )
         escalate_to_doctor.invoke({
             "practice_id": state["practice_id"],
@@ -745,7 +751,7 @@ Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}
         "doctor": practice["doctor_name"],
         "message": last_user_msg,
         "brief": doctor_brief,
-        "urgency": "emergency" if is_red_flag else "routine",
+        "urgency": "emergency" if is_emergency else "routine",
         "acknowledged": False,
     })
 
