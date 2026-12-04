@@ -12,7 +12,7 @@ import logging
 from typing import Optional
 from typing_extensions import TypedDict, Annotated
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -83,7 +83,7 @@ def list_practices() -> list:
     return list(cfg["practices"].keys())
 
 # ============================================================================
-# IN-MEMORY BOOKINGS & TRIAGE FALLBACK
+# IN-MEMORY BOOKINGS, TRIAGE & SAMPLE DAY SEEDER
 # ============================================================================
 
 _DEMO_BOOKINGS = []
@@ -91,7 +91,7 @@ _DEMO_TRIAGE_BRIEFS = []
 
 def _add_demo_booking(record: dict):
     _DEMO_BOOKINGS.append(record)
-    log.info(f"Demo booking added: {record.get('patient_name')} -> {record.get('practice_id')}")
+    log.info(f"Demo booking added: {record.get('token_id')} {record.get('patient_name')} -> {record.get('practice_id')}")
 
 def _count_demo_bookings_today(practice_id: str) -> int:
     today = datetime.now().strftime("%Y-%m-%d")
@@ -114,6 +114,79 @@ def get_triage_briefs() -> list:
 def clear_triage_briefs():
     global _DEMO_TRIAGE_BRIEFS
     _DEMO_TRIAGE_BRIEFS = []
+
+def seed_sample_opd_day(practice_id: str):
+    """Populate 3 realistic demo entries (routine + BNI referral + urgent triage) for instant pitching."""
+    practice = get_practice(practice_id)
+    services = practice.get("services", [])
+    primary_svc = services[0] if services else {"name": "OPD Consultation", "price_range": "Rs 400 - 600"}
+    secondary_svc = services[1] if len(services) > 1 else primary_svc
+
+    # Pick a valid referring BNI doctor who is not the active doctor
+    referrer_name = "Dr. K Indrajit"
+    if "indrajit" in practice.get("doctor_name", "").lower():
+        referrer_name = "Dr. Sakthi Narasimha G"
+
+    tomorrow_str = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    now_ts = datetime.now().isoformat(timespec="minutes")
+    base_num = 101 + len(_DEMO_BOOKINGS)
+
+    sample_records = [
+        {
+            "token_id": f"OPD-{base_num}",
+            "timestamp": now_ts,
+            "practice_id": practice_id,
+            "doctor": practice["doctor_name"],
+            "hospital": practice["hospital"],
+            "address": practice.get("address", "Rajahmundry, AP"),
+            "patient_name": "Srinivas Rao",
+            "patient_phone": "9848123456",
+            "service": primary_svc["name"],
+            "date": tomorrow_str,
+            "time": "10:00 AM",
+            "urgency": "routine",
+            "status": "CONFIRMED",
+            "referrer": "",
+            "estimated_revenue": primary_svc["price_range"],
+            "prep_rules": practice.get("prep_rules", [])[:2],
+        },
+        {
+            "token_id": f"OPD-{base_num + 1}",
+            "timestamp": now_ts,
+            "practice_id": practice_id,
+            "doctor": practice["doctor_name"],
+            "hospital": practice["hospital"],
+            "address": practice.get("address", "Rajahmundry, AP"),
+            "patient_name": "Ravi Kumar",
+            "patient_phone": "9876543210",
+            "service": secondary_svc["name"],
+            "date": tomorrow_str,
+            "time": "10:30 AM",
+            "urgency": "priority",
+            "status": "CONFIRMED",
+            "referrer": referrer_name,
+            "estimated_revenue": secondary_svc["price_range"],
+            "prep_rules": practice.get("prep_rules", [])[:2],
+        },
+    ]
+    for rec in sample_records:
+        _add_demo_booking(rec)
+
+    red_flags = practice.get("red_flag_symptoms", ["Severe sudden symptoms"])
+    sample_symptom = red_flags[0] if red_flags else "Severe sudden dizziness and chest discomfort"
+    _DEMO_TRIAGE_BRIEFS.append({
+        "timestamp": datetime.now().strftime("%H:%M"),
+        "practice_id": practice_id,
+        "doctor": practice["doctor_name"],
+        "message": f"Experiencing {sample_symptom.lower()} since morning",
+        "brief": (
+            f"1. Symptom & Duration: {sample_symptom} (acute onset today)\n"
+            f"2. Triggers & History: Patient flagged high-priority clinical trigger\n"
+            f"3. Urgency: emergency"
+        ),
+        "urgency": "emergency",
+        "acknowledged": False,
+    })
 
 # ============================================================================
 # DUAL-MODEL LLM SETUP
@@ -181,7 +254,7 @@ class Intent(BaseModel):
         description=(
             "info=asking about timings/prices/FAQs; "
             "booking=booking, rescheduling, canceling, changing phone number, or replying with a name/phone/date/time during booking; "
-            "triage=describing symptoms or seeking medical advice; "
+            "triage=describing symptoms, allergies, medical conditions, or seeking medical advice; "
             "follow_up=asking if an appointment was booked or checking status; "
             "other=pure greetings like 'hi' or unrelated chatter"
         )
@@ -312,10 +385,16 @@ def book_slot(practice_id: str, patient_name: str, patient_phone: str,
             est_revenue = s["price_range"]
             break
 
+    token_id = f"OPD-{101 + len(_DEMO_BOOKINGS)}"
+    prep_list = practice.get("prep_rules", [])[:2]
+
     record = {
+        "token_id": token_id,
         "timestamp": datetime.now().isoformat(timespec="minutes"),
         "practice_id": practice_id,
         "doctor": practice["doctor_name"],
+        "hospital": practice["hospital"],
+        "address": practice.get("address", "Rajahmundry, AP"),
         "patient_name": b.patient_name,
         "patient_phone": b.patient_phone,
         "service": b.service,
@@ -325,6 +404,7 @@ def book_slot(practice_id: str, patient_name: str, patient_phone: str,
         "status": "CONFIRMED",
         "referrer": referrer,
         "estimated_revenue": est_revenue,
+        "prep_rules": prep_list,
     }
 
     _add_demo_booking(record)
@@ -342,10 +422,10 @@ def book_slot(practice_id: str, patient_name: str, patient_phone: str,
             log.warning(f"Sheet write failed (in-memory still saved): {e}")
 
     return (
-        f"Booked: {b.service} for {b.patient_name} ({b.patient_phone}) with {practice['doctor_name']} "
+        f"Booked ({token_id}): {b.service} for {b.patient_name} ({b.patient_phone}) with {practice['doctor_name']} "
         f"at {practice['hospital']} on {b.preferred_date} at {b.preferred_time}. "
         f"Estimated cost: {est_revenue}. "
-        f"Prep: {'; '.join(practice.get('prep_rules', [])[:2])}."
+        f"Prep: {'; '.join(prep_list)}."
     )
 
 @tool
@@ -358,9 +438,9 @@ def modify_booking(practice_id: str, patient_phone: str, action: str, new_phone:
         if b.get("patient_phone") == old_clean and b.get("practice_id") == practice_id:
             if action.lower() in ("update_phone", "change_number", "update") and len(new_clean) == 10:
                 b["patient_phone"] = new_clean
-                return f"Updated mobile number for {b.get('patient_name')}'s booking from {old_clean} to {new_clean}."
+                return f"Updated mobile number for {b.get('patient_name')}'s booking ({b.get('token_id', '')}) from {old_clean} to {new_clean}."
             b["status"] = action.upper()
-            return f"Booking for {b.get('patient_name')} ({old_clean}) has been marked as {action.upper()}."
+            return f"Booking {b.get('token_id', '')} for {b.get('patient_name')} ({old_clean}) has been marked as {action.upper()}."
 
     return f"No booking found with phone number {old_clean}. Please verify the existing 10-digit number."
 
@@ -404,28 +484,54 @@ class MedicalState(TypedDict):
     intent: str
     reply: str
     booking_confirmed: bool
+    booking_details: Optional[dict]
     cross_referral: Optional[str]
     doctor_brief: Optional[str]
+    patient_alerts: Optional[str]
     tyfcb: Optional[str]
     tyfcb_referrer: Optional[str]
     audio_bytes: Optional[bytes]
     photo_bytes: Optional[bytes]
 
+def _extract_patient_alerts(text: str, existing_alerts: Optional[str] = None) -> Optional[str]:
+    """Detect and persist critical patient allergies or conditions across conversation turns."""
+    alert_triggers = (
+        "allergic", "allergy", "pregnant", "pregnancy", "heart patient",
+        "blood thinner", "pacemaker", "kidney disease", "dialysis", "asthma"
+    )
+    text_lower = text.lower()
+    if any(t in text_lower for t in alert_triggers):
+        clean_note = text.strip()[:120]
+        if not existing_alerts:
+            return clean_note
+        if clean_note.lower() not in existing_alerts.lower():
+            return f"{existing_alerts} | {clean_note}"
+    return existing_alerts
+
 # ---- Supervisor router ----
 
 def classify_intent(state: MedicalState) -> dict:
-    """Use the fast small model to classify intent and reset per-turn cards."""
+    """Use the fast small model to classify intent, capture allergy alerts, and reset per-turn cards."""
     practice = get_practice(state["practice_id"])
     practice_brief = f"You are the assistant for {practice['hospital']} ({practice['doctor_name']}, {practice['specialty']})."
     classifier = get_llm("route").with_structured_output(Intent)
     recent = state["messages"][-6:] if state.get("messages") else []
 
+    last_human = ""
+    for m in reversed(recent):
+        if isinstance(m, HumanMessage):
+            last_human = m.content
+            break
+    updated_alerts = _extract_patient_alerts(last_human, state.get("patient_alerts"))
+
     reset_fields = {
         "booking_confirmed": False,
+        "booking_details": None,
         "cross_referral": None,
         "doctor_brief": None,
         "tyfcb": None,
         "tyfcb_referrer": None,
+        "patient_alerts": updated_alerts,
     }
 
     try:
@@ -502,6 +608,7 @@ def booking_node(state: MedicalState) -> dict:
 
     existing_bookings = [
         {
+            "token_id": b.get("token_id", ""),
             "patient_name": b["patient_name"],
             "patient_phone": b["patient_phone"],
             "service": b["service"],
@@ -526,7 +633,7 @@ RULES:
 - If the patient does not specify a service name, use "{default_service}".
 - If time is not specified, use "morning".
 - If the user wants to change/update a mobile number on an existing booking, ask for the old and new 10-digit numbers (if not already given) and call modify_booking with action="update_phone" and new_phone="<new_10_digits>".
-- In your reply after book_slot succeeds, include the word "Booked" along with name, phone, service, date, time, and prep rules.
+- In your reply after book_slot succeeds, include the word "Booked" along with token ID, name, phone, service, date, time, and prep rules.
 - Never diagnose. Under 80 words, clear and friendly.
 """
     agent = create_agent(model=get_llm("reply"), tools=tools, system_prompt=SYSTEM)
@@ -549,17 +656,28 @@ RULES:
         for m in result["messages"]
     )
 
+    booking_details = None
     cross_referral = None
-    if booking_confirmed and practice.get("cross_referrals"):
-        rf = practice["cross_referrals"][0]
-        cross_referral = f"Your slot with {practice['doctor_name']} at {practice['hospital']} is confirmed. {rf['soft_phrase']}"
+    if booking_confirmed:
+        for b in reversed(_DEMO_BOOKINGS):
+            if b.get("practice_id") == state["practice_id"]:
+                booking_details = dict(b)
+                break
+        if practice.get("cross_referrals"):
+            rf = practice["cross_referrals"][0]
+            cross_referral = f"Your slot with {practice['doctor_name']} at {practice['hospital']} is confirmed. {rf['soft_phrase']}"
 
-    return {"reply": reply, "booking_confirmed": booking_confirmed, "cross_referral": cross_referral}
+    return {
+        "reply": reply,
+        "booking_confirmed": booking_confirmed,
+        "booking_details": booking_details,
+        "cross_referral": cross_referral,
+    }
 
 # ---- Node 3: triage_intake_node ----
 
 def triage_intake_node(state: MedicalState) -> dict:
-    """Handle symptom descriptions — extract 3-bullet brief, check red flags, escalate."""
+    """Handle symptom descriptions — extract 3-bullet brief, attach allergy flags, check red flags, escalate."""
     practice = get_practice(state["practice_id"])
     recent = state["messages"][-6:] if state.get("messages") else []
     last_user_msg = ""
@@ -589,6 +707,9 @@ Red flags for this specialty: {', '.join(practice.get('red_flag_symptoms', []))}
         )
     except Exception as e:
         doctor_brief = f"Could not extract brief: {e}"
+
+    if state.get("patient_alerts"):
+        doctor_brief = f"⚠️ CRITICAL PATIENT ALERT: {state['patient_alerts']}\n{doctor_brief}"
 
     if is_red_flag:
         reply = (
@@ -665,9 +786,12 @@ def track_bni_referral(state: MedicalState) -> dict:
             break
 
     if matched:
+        updated_details = state.get("booking_details")
         if _DEMO_BOOKINGS:
             _DEMO_BOOKINGS[-1]["referrer"] = matched["name"]
             est_rev = _DEMO_BOOKINGS[-1].get("estimated_revenue", "Rs 0")
+            if updated_details:
+                updated_details["referrer"] = matched["name"]
         else:
             est_rev = "Rs 0"
 
@@ -676,7 +800,7 @@ def track_bni_referral(state: MedicalState) -> dict:
             f"Estimated value: {est_rev}. "
             f"Log this in your TYFCB slip for this week's chapter meeting."
         )
-        return {"tyfcb": tyfcb_msg, "tyfcb_referrer": matched["name"]}
+        return {"tyfcb": tyfcb_msg, "tyfcb_referrer": matched["name"], "booking_details": updated_details}
     return {"tyfcb": None, "tyfcb_referrer": None}
 
 # ============================================================================
@@ -724,12 +848,17 @@ def get_graph():
 def run_agent(practice_id: str, message: str, thread_id: str = "default",
               audio_bytes: bytes = None, photo_bytes: bytes = None) -> dict:
     """Run the medical assistant for one patient message."""
+    transcribed_text = None
     if audio_bytes:
-        message = _transcribe_audio(audio_bytes) or message
-    photo_context = ""
+        transcribed_text = _transcribe_audio(audio_bytes)
+        if transcribed_text:
+            message = transcribed_text
+
+    ocr_summary = None
     if photo_bytes:
-        photo_context = _read_photo(photo_bytes) or ""
-    full_message = f"{photo_context}\n\n{message}" if photo_context else message
+        ocr_summary = _read_photo(photo_bytes)
+
+    full_message = f"[Attached prescription/report photo — extracted text: {ocr_summary}]\n\n{message}" if ocr_summary else message
 
     config = {"configurable": {"thread_id": thread_id}}
     graph = get_graph()
@@ -745,8 +874,12 @@ def run_agent(practice_id: str, message: str, thread_id: str = "default",
         return {
             "reply": result.get("reply", "I couldn't process that. Please try again."),
             "booking_confirmed": result.get("booking_confirmed", False),
+            "booking_details": result.get("booking_details"),
+            "ocr_summary": ocr_summary,
+            "transcribed_text": transcribed_text,
             "cross_referral": result.get("cross_referral"),
             "doctor_brief": result.get("doctor_brief"),
+            "patient_alerts": result.get("patient_alerts"),
             "tyfcb": result.get("tyfcb"),
             "tyfcb_referrer": result.get("tyfcb_referrer"),
             "intent": result.get("intent", "other"),
@@ -756,8 +889,12 @@ def run_agent(practice_id: str, message: str, thread_id: str = "default",
         return {
             "reply": "I'm having trouble right now. Please call the clinic directly, or try again in a minute.",
             "booking_confirmed": False,
+            "booking_details": None,
+            "ocr_summary": ocr_summary,
+            "transcribed_text": transcribed_text,
             "cross_referral": None,
             "doctor_brief": None,
+            "patient_alerts": None,
             "tyfcb": None,
             "tyfcb_referrer": None,
             "intent": "error",
@@ -800,7 +937,7 @@ def _read_photo(photo_bytes: bytes) -> Optional[str]:
                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
             ])
         ])
-        return f"[Attached prescription/report photo — extracted text: {response.content}]"
+        return response.content
     except Exception as e:
         log.warning(f"Photo reading failed: {e}")
         return None
