@@ -401,7 +401,7 @@ with tab1:
                         <span class="service-price">{svc['price_range']}</span> • {svc['duration_min']} min
                     </div>
                     """, unsafe_allow_html=True)
-                    if st.button(f"Book {svc['name'][:18]}", key=f"svc_btn_{idx}", use_container_width=True):
+                    if st.button("📅 Book Now", key=f"svc_btn_{idx}", use_container_width=True):
                         trigger_chat_turn(f"I want to book {svc['name']} for tomorrow morning")
                         st.rerun()
 
@@ -457,7 +457,7 @@ with tab1:
     pills = [
         ("📅 Book Slot", "I want to book an appointment"),
         ("💰 Fees & Timings", "What are your consultation fees and clinic timings?"),
-        ("🇮🇳 తెలుగులో అడగండి", "రేపు డాక్టర్ గారి అపాయింట్‌మెంట్ టైమింగ్స్ ఏమిటి?"),
+        ("🇮🇳 తెలుగు", "రేపు డాక్టర్ గారి అపాయింట్‌మెంట్ టైమింగ్స్ ఏమిటి?"),
         ("🤝 BNI Referral Test", "Dr. Indrajit sent me. I'm Ravi, phone 9876543210, book checkup tomorrow 10 AM"),
         ("🚨 Urgent Triage Test", "I have severe dizziness and sudden chest discomfort"),
     ]
